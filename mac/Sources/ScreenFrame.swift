@@ -8,8 +8,7 @@ final class ScreenFrame {
     /// Shows the frame on this screen, or hides it.
     func show(on screen: NSScreen?) {
         guard let screen else {
-            window?.close()
-            window = nil
+            window?.orderOut(nil)
             return
         }
         let window = self.window ?? makeWindow()

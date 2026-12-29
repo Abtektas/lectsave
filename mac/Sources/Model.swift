@@ -68,13 +68,16 @@ final class Model: ObservableObject {
                 MainActor.assumeIsolated { self?.refreshDevices() }
             }
         }
-        for change in [NSApplication.didResignActiveNotification, NSWindow.willCloseNotification] {
+        for change in [NSApplication.didResignActiveNotification, NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification] {
             NotificationCenter.default.addObserver(forName: change, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
                     guard let self, note.object is NSApplication || note.object as? NSWindow === self.mainWindow else { return }
                     self.frame.show(on: nil)
                 }
             }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshFrame() }
         }
     }
 
@@ -111,11 +114,12 @@ final class Model: ObservableObject {
         self.resolution = resolution
     }
 
-    /// The frame shows while the user is choosing: with this app in front and more than one screen.
+    /// The frame shows while the user is choosing: with this app in front and more than one screen. It has to
+    /// wait for the main window, because macOS does not open that one while the app already shows another.
     private func refreshFrame() {
         // The test has only one screen.
         let several = screens.count > 1 || ProcessInfo.processInfo.environment["LECTSAVE_SHOW_FRAME"] == "1"
-        let choosing = phase == .idle && several && NSApp?.isActive == true
+        let choosing = phase == .idle && several && NSApp?.isActive == true && mainWindow?.isVisible == true
         frame.show(on: choosing ? NSScreen.screens.first { String($0.displayID) == screen } : nil)
     }
 

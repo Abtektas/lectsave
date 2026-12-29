@@ -67,12 +67,17 @@ struct MainView: View {
         }
         toggle(T("Computer sound", "Bilgisayarın sesi"), $model.useComputerSound).accessibilityIdentifier("ComputerSoundSwitch")
         toggle(T("Laser pointer", "Lazer işaretçi"), $model.laserAtStart)
-        Picker(selection: Binding(get: { model.resolution }, set: { model.pick($0) })) {
-            ForEach(model.resolutions) { Text($0.name).tag($0) }
-        } label: {
-            Text(T("Resolution", "Çözünürlük")).frame(maxWidth: .infinity, alignment: .leading)
+        HStack {
+            Text(T("Resolution", "Çözünürlük"))
+            Spacer()
+            Picker(T("Resolution", "Çözünürlük"), selection: Binding(get: { model.resolution }, set: { model.pick($0) })) {
+                ForEach(model.resolutions) { Text($0.name).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .id(Language.current) // Otherwise the menu keeps its old texts.
+            .accessibilityIdentifier("ResolutionList")
         }
-        .accessibilityIdentifier("ResolutionList")
     }
 
     private var finished: some View {
