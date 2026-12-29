@@ -114,6 +114,10 @@ internal static class Native
                 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
+    /// <summary>Puts a window at a place counted in real pixels, above everything.</summary>
+    public static void Place(IntPtr window, int left, int top, int width, int height) =>
+        SetWindowPos(window, HWND_TOPMOST, left, top, width, height, SWP_NOACTIVATE);
+
     public static void KeepAwake(bool on) =>
         SetThreadExecutionState(on ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : ES_CONTINUOUS);
 

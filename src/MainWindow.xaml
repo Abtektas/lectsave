@@ -9,7 +9,7 @@
         <StackPanel x:Name="Choices">
             <StackPanel x:Name="DisplayPanel" Margin="0,0,0,18">
                 <TextBlock Text="{l:T En='Screen to record', Tr='Kaydedilecek ekran'}" Margin="0,0,0,6" />
-                <ComboBox x:Name="DisplayList" DisplayMemberPath="Name" Padding="10,8" FontSize="15"
+                <ComboBox x:Name="DisplayList" DisplayMemberPath="Name" SelectionChanged="PickDisplay" Padding="10,8" FontSize="15"
                           AutomationProperties.Name="{l:T En='Screen to record', Tr='Kaydedilecek ekran'}" />
             </StackPanel>
 
@@ -23,6 +23,11 @@
             <CheckBox x:Name="SystemSoundSwitch" Style="{StaticResource Switch}" IsChecked="True" Margin="0,18,0,0"
                       Content="{l:T En='Computer sound', Tr='Bilgisayarın sesi'}" />
             <CheckBox x:Name="LaserSwitch" Style="{StaticResource Switch}" Margin="0,18,0,0" Content="{l:T En='Laser pointer', Tr='Lazer işaretçi'}" />
+            <DockPanel Margin="0,18,0,0">
+                <ComboBox x:Name="ResolutionList" DockPanel.Dock="Right" Width="220" DisplayMemberPath="Name" Padding="10,8" FontSize="15"
+                          SelectionChanged="PickResolution" AutomationProperties.Name="{l:T En='Resolution', Tr='Çözünürlük'}" />
+                <TextBlock Text="{l:T En='Resolution', Tr='Çözünürlük'}" VerticalAlignment="Center" />
+            </DockPanel>
         </StackPanel>
 
         <Button x:Name="StartButton" Content="{l:T En='Start recording', Tr='Kaydı başlat'}" Click="StartRecording" Margin="0,26,0,0" Padding="16,16"

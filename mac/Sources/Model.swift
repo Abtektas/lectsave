@@ -11,10 +11,18 @@ final class Model: ObservableObject {
     enum NamePart { case editor, confirmation, saved }
     enum Phase { case idle, starting, recording, finishing, converting, updating }
 
-    @Published private(set) var phase = Phase.idle
+    @Published private(set) var phase = Phase.idle { didSet { refreshFrame() } }
     @Published private(set) var screens: [Choice] = []
     @Published private(set) var microphones: [Choice] = []
-    @Published var screen = ""
+    @Published var screen = "" {
+        didSet {
+            refreshResolutions()
+            refreshFrame()
+        }
+    }
+    @Published private(set) var resolutions: [Resolution] = []
+    @Published private(set) var resolution = Resolution.usual
+    private let frame = ScreenFrame()
     @Published var microphone = ""
     @Published var useMicrophone = true
     @Published var useComputerSound = true
@@ -60,6 +68,14 @@ final class Model: ObservableObject {
                 MainActor.assumeIsolated { self?.refreshDevices() }
             }
         }
+        for change in [NSApplication.didResignActiveNotification, NSWindow.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: change, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self, note.object is NSApplication || note.object as? NSWindow === self.mainWindow else { return }
+                    self.frame.show(on: nil)
+                }
+            }
+        }
     }
 
     var busyText: String {
@@ -81,6 +97,26 @@ final class Model: ObservableObject {
             let usual = AVCaptureDevice.default(for: .audio)?.uniqueID
             microphone = microphones.first { $0.id == usual }?.id ?? microphones.first?.id ?? ""
         }
+        refreshResolutions()
+        refreshFrame()
+    }
+
+    private func refreshResolutions() {
+        resolutions = Resolution.choices(for: UInt32(screen))
+        resolution = resolutions.contains(.preferred) ? .preferred : .usual
+    }
+
+    func pick(_ resolution: Resolution) {
+        Resolution.preferred = resolution
+        self.resolution = resolution
+    }
+
+    /// The frame shows while the user is choosing: with this app in front and more than one screen.
+    private func refreshFrame() {
+        // The test has only one screen.
+        let several = screens.count > 1 || ProcessInfo.processInfo.environment["LECTSAVE_SHOW_FRAME"] == "1"
+        let choosing = phase == .idle && several && NSApp?.isActive == true
+        frame.show(on: choosing ? NSScreen.screens.first { String($0.displayID) == screen } : nil)
     }
 
     // MARK: - Recording
@@ -103,7 +139,7 @@ final class Model: ObservableObject {
         var recorder: LessonRecorder?
         do {
             let file = try Videos.newRecording()
-            let new = try LessonRecorder(file: file, displayID: display, microphoneID: microphoneID,
+            let new = try LessonRecorder(file: file, displayID: display, size: resolution, microphoneID: microphoneID,
                                          computerSound: useComputerSound, hiddenWindow: CGWindowID(strip.windowNumber))
             recorder = new
             new.onEnded = { [weak self] in Task { @MainActor in self?.stop() } }
@@ -227,7 +263,7 @@ final class Model: ObservableObject {
     }
 
     private func repair(_ files: [URL]) async {
-        for file in files where await Videos.isH265(file) != nil {
+        for file in files where await Videos.inspect(file) != nil {
             if let video = try? Videos.finish(file) { show(video, { T("An interrupted recording was saved", "Yarım kalan kayıt kurtarıldı") }) }
         }
     }
@@ -301,15 +337,14 @@ final class Model: ObservableObject {
     }
 
     private func convert(_ input: URL) async {
-        guard let isH265 = await Videos.isH265(input) else {
+        guard let (isH265, height) = await Videos.inspect(input) else {
             showError(T("The video could not be converted.", "Video dönüştürülemedi."), T("This file is not a readable video.", "Bu dosya okunabilir bir video değil."))
             return
         }
         guard ask(isH265 ? T("Make an H.264 copy that plays on every device?", "Her cihazda açılan H.264 kopyası hazırlansın mı?") : T("Make a smaller H.265 copy?", "Daha az yer kaplayan H.265 kopyası hazırlansın mı?"),
                   detail: T("This video is in \(isH265 ? "H.265" : "H.264"). The original stays.",
                             "Bu video \(isH265 ? "H.265" : "H.264") biçiminde. Asıl video silinmez."), yes: T("Make a copy", "Hazırla"), no: T("Cancel", "Vazgeç")),
-              let export = AVAssetExportSession(asset: AVURLAsset(url: input), presetName: isH265
-                  ? AVAssetExportPreset1920x1080 : AVAssetExportPresetHEVC1920x1080) else { return }
+              let export = AVAssetExportSession(asset: AVURLAsset(url: input), presetName: Self.preset(h265: !isH265, height: height)) else { return }
         let output = Videos.freeName(input.deletingLastPathComponent()
             .appendingPathComponent(input.baseName + (isH265 ? " H264" : " H265")))
         export.outputURL = output
@@ -333,6 +368,12 @@ final class Model: ObservableObject {
         if export.status == .failed {
             showError(T("The video could not be converted.", "Video dönüştürülemedi."), export.error?.localizedDescription ?? "")
         }
+    }
+
+    /// These are upper limits: a smaller video keeps its size.
+    private static func preset(h265: Bool, height: Int) -> String {
+        if height > 1080 { return h265 ? AVAssetExportPresetHEVC3840x2160 : AVAssetExportPreset3840x2160 }
+        return h265 ? AVAssetExportPresetHEVC1920x1080 : AVAssetExportPreset1920x1080
     }
 
     func cancelConversion() { export?.cancelExport() }

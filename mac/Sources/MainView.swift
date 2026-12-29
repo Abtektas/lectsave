@@ -53,6 +53,7 @@ struct MainView: View {
     @ViewBuilder private var choices: some View {
         if model.screens.count > 1 {
             Picker(T("Screen", "Ekran"), selection: $model.screen) { ForEach(model.screens) { Text($0.name).tag($0.id) } }
+                .accessibilityIdentifier("ScreenList")
         }
         toggle(T("Microphone", "Mikrofon"), $model.useMicrophone).disabled(model.microphones.isEmpty)
         if model.microphones.isEmpty {
@@ -66,6 +67,12 @@ struct MainView: View {
         }
         toggle(T("Computer sound", "Bilgisayarın sesi"), $model.useComputerSound).accessibilityIdentifier("ComputerSoundSwitch")
         toggle(T("Laser pointer", "Lazer işaretçi"), $model.laserAtStart)
+        Picker(selection: Binding(get: { model.resolution }, set: { model.pick($0) })) {
+            ForEach(model.resolutions) { Text($0.name).tag($0) }
+        } label: {
+            Text(T("Resolution", "Çözünürlük")).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier("ResolutionList")
     }
 
     private var finished: some View {

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace Lectsave;
 
 /// <summary>
-/// Records one screen as 1080p, 60 fps MP4 parts in a folder. FFmpeg captures and encodes the picture, and we feed
+/// Records one screen as 60 fps MP4 parts in a folder. FFmpeg captures and encodes the picture, and we feed
 /// it the mixed sound. Pausing ends a part and resuming begins one. A new part also begins by itself when Windows
 /// interrupts the capture, which it does for a lock screen, a permission prompt or a projector being plugged in.
 /// </summary>
@@ -22,6 +22,7 @@ internal sealed class LessonRecorder : IDisposable
     private readonly SoundSource? _microphone;
     private readonly List<SoundSource> _sounds = new();
     private string _encoder = Encoder.Software;
+    private int _height;
     private bool _useGdi;
     private RecordingPart? _part;
     private int _partCount;
@@ -29,10 +30,11 @@ internal sealed class LessonRecorder : IDisposable
     private Task _recording = Task.CompletedTask;
     private TimeSpan _finishedParts;
 
-    public LessonRecorder(RecordingFolder folder, Display display, string? microphoneId, bool computerSound)
+    public LessonRecorder(RecordingFolder folder, Display display, int height, string? microphoneId, bool computerSound)
     {
         _folder = folder;
         _display = display;
+        _height = height;
         File.Delete(Payload.RecordingLogPath);
         if (microphoneId != null)
             _sounds.Add(_microphone = new SoundSource(microphoneId));
@@ -59,6 +61,7 @@ internal sealed class LessonRecorder : IDisposable
             if (!await TryFirstPartAsync())
             {
                 _encoder = Encoder.Software;
+                _height = Math.Min(_height, Resolution.Usual);
                 if (!await TryFirstPartAsync())
                     throw new IOException(FFmpeg.LastLine(_part!.Log));
             }
@@ -99,7 +102,7 @@ internal sealed class LessonRecorder : IDisposable
     }
 
     private void BeginPart() =>
-        _part = new RecordingPart(_folder.PartPath(++_partCount), _display, _useGdi, _encoder, _sounds);
+        _part = new RecordingPart(_folder.PartPath(++_partCount), _display, _height, _useGdi, _encoder, _sounds);
 
     private async Task KeepRecordingAsync()
     {
@@ -132,7 +135,7 @@ internal sealed class RecordingPart
     private readonly long _startSample;
     private long _positionTicks;
 
-    public RecordingPart(string path, Display display, bool useGdi, string encoder, IReadOnlyList<SoundSource> sounds)
+    public RecordingPart(string path, Display display, int height, bool useGdi, string encoder, IReadOnlyList<SoundSource> sounds)
     {
         _sounds = sounds;
         string soundInput = "", soundOutput = "";
@@ -167,10 +170,11 @@ internal sealed class RecordingPart
                      "hwdownload,format=bgra";
         }
 
+        string size = $"{Resolution.WidthOf(height)}:{height}";
         string arguments =
             $"-loglevel warning -y {device}{soundInput}{screenInput}-filter_complex \"{screen}," +
-            "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic:out_color_matrix=bt709:out_range=tv," +
-            "pad=1920:1080:-1:-1,setsar=1,format=nv12,fps=60:start_time=0[v]\" " +
+            $"scale={size}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic:out_color_matrix=bt709:out_range=tv," +
+            $"pad={size}:-1:-1,setsar=1,format=nv12,fps=60:start_time=0[v]\" " +
             $"-map [v] {encoder}{FFmpeg.Tag(encoder.Contains("hevc"))} -g 120 " +
             "-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv " + soundOutput +
             // This kind of MP4 is written in small complete pieces, so it survives a crash.

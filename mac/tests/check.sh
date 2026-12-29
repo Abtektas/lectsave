@@ -17,7 +17,7 @@ check "Picture and sound equally long" "$(is "$v-$a<0.1 && $a-$v<0.1")" "picture
 check "Pause is left out" "$(is "$v>38 && $v<48")" "$v s"
 
 sync() {
-flashes=$(ffmpeg -v error -i "$1" -vf "crop=60:60:300:150,scale=1:1,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -an -f null - |
+flashes=$(ffmpeg -v error -i "$1" -vf "crop=iw/32:iw/32:iw*5/32:ih*5/36,scale=1:1,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -an -f null - |
     paste - - | awk '{split($3,t,":");split($4,y,"=");if(y[2]<100&&p>=100)print t[2];p=y[2]}')
 beeps=$(ffmpeg -hide_banner -i "$1" -vn -af 'silencedetect=n=-35dB:d=0.3' -f null - 2>&1 | grep -oE 'silence_end: [0-9.]+' | cut -d' ' -f2)
 # A beep can be missing where the pause cut the video, so far-away pairs do not count.
@@ -35,6 +35,8 @@ uneven=$(echo "$beeps" | awk -v end="$end" 'function off(d){return d>0.02||d<-0.
     NR>1&&off($1-p-2)&&(NR==2||off($1-q-4)){n++}{q=p;p=$1}END{print n+0}')
 check "$2: steady" "$(is "$uneven<=$4")" "$uneven breaks in the rhythm"
 }
+small=$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0 "$1/microphone.mp4")
+check "Chosen resolution is used" "$([ "$small" = 1280,720 ] && echo 1)" "$small"
 sync "$f" "Computer sound" 12 2
 sync "$1/microphone.mp4" "Microphone" 4 1
 ffmpeg -v error -y -ss 15 -i "$f" -frames:v 1 "$1/frame.png"

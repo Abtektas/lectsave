@@ -20,6 +20,13 @@ func die(_ why: String) -> Never { print("FAIL  \(why)"); screenshot("failure");
 func shell(_ path: String, _ args: [String]) { let p = Process(); p.launchPath = path; p.arguments = args; try? p.run(); p.waitUntilExit() }
 func screenshot(_ name: String) { shell("/usr/sbin/screencapture", ["-x", "\(out)/\(name).png"]) }
 
+/// Whether the frame around the chosen screen is there: red at the left edge, halfway down.
+func frameShows(_ picture: String) -> Bool {
+    guard let data = FileManager.default.contents(atPath: "\(out)/\(picture).png"), let image = NSBitmapImageRep(data: data),
+          let color = image.colorAt(x: 3, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB) else { return false }
+    return color.redComponent > 0.6 && color.greenComponent < 0.35 && color.blueComponent < 0.35
+}
+
 final class Page: NSView {
     var lit = false
     override var isFlipped: Bool { true }
@@ -44,7 +51,9 @@ func tone() -> Data {
 
 var app: Process?
 func launch() {
-    let p = Process(); p.executableURL = URL(fileURLWithPath: exe); try! p.run(); app = p
+    let p = Process(); p.executableURL = URL(fileURLWithPath: exe)
+    p.environment = ProcessInfo.processInfo.environment.merging(["LECTSAVE_SHOW_FRAME": "1"]) { $1 } // needs two screens otherwise
+    try! p.run(); app = p
 }
 func attribute(_ e: AXUIElement, _ name: String) -> AnyObject? { var v: AnyObject?; AXUIElementCopyAttributeValue(e, name as CFString, &v); return v }
 func search(_ e: AXUIElement, _ id: String, _ depth: Int = 0) -> AXUIElement? {
@@ -120,9 +129,11 @@ func run() {
     print("Screen: \(NSScreen.main!.frame) x\(NSScreen.main!.backingScaleFactor), microphones: \(AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices.map(\.localizedName))")
     launch()
     _ = find("StartButton", 60); sleep(2); screenshot("ui-main")
+    check("Chosen screen has a frame", frameShows("ui-main"), "before the recording")
     CGWarpMouseCursorPosition(CGPoint(x: 600, y: 300))
     press("StartButton"); _ = find("StopButton", 40)
     sleep(5); press("LaserButton"); sleep(2); screenshot("ui-recording"); sleep(25)
+    check("Frame is gone while recording", !frameShows("ui-recording"), "after 7 s")
     press("PauseButton"); sleep(5); press("PauseButton"); sleep(8)
     press("StopButton"); _ = find("NameBox", 60); sleep(1); screenshot("ui-done")
 
@@ -137,6 +148,10 @@ func run() {
     // An interrupted lesson must survive.
     // From here on in Turkish. The choice has to survive a restart, and the videos have to stay in one folder.
     press("LanguageButton"); sleep(1); screenshot("ui-turkish")
+    // The resolution too. The menu answers only once it is closed, so another thread opens it.
+    let list = find("ResolutionList")
+    Thread.detachNewThread { AXUIElementPerformAction(list, "AXPress" as CFString) }
+    sleep(1); screenshot("ui-resolution"); keys("keystroke \"720\""); usleep(500_000); keys("key code 36"); sleep(1)
 
     // The first one had only the computer's sound. This one hears the beeps through the microphone.
     app!.terminate(); sleep(2)

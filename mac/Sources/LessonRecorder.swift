@@ -1,11 +1,11 @@
 import AVFoundation
 import ScreenCaptureKit
 
-/// Records one screen as a 1080p, 60 fps MP4. The file is written in small complete pieces, so it survives a crash.
+/// Records one screen as a 60 fps MP4. The file is written in small complete pieces, so it survives a crash.
 /// Everything is counted in frames of 1/60 s, also the sound (800 samples each), so the two cannot come apart.
 /// All state belongs to `queue`.
 final class LessonRecorder: NSObject, @unchecked Sendable {
-    private static let width = 1920, height = 1080, fps = 60
+    private static let fps = 60
     private static let samplesPerFrame = SoundBuffer.rate / fps
 
     // Pictures and sound arrive a little late. Waiting this long means that nothing is still on its way.
@@ -14,6 +14,7 @@ final class LessonRecorder: NSObject, @unchecked Sendable {
     private let queue = DispatchQueue(label: "Recorder", qos: .userInteractive)
     private let file: URL
     private let displayID: CGDirectDisplayID
+    private let size: Resolution
     private let microphoneID: String?
     private let computerSound: Bool
     private let hiddenWindow: CGWindowID
@@ -42,17 +43,18 @@ final class LessonRecorder: NSObject, @unchecked Sendable {
     var onEnded: (@Sendable () -> Void)?
 
     /// `hiddenWindow` stays out of the video.
-    init(file: URL, displayID: CGDirectDisplayID, microphoneID: String?, computerSound: Bool, hiddenWindow: CGWindowID) throws {
+    init(file: URL, displayID: CGDirectDisplayID, size: Resolution, microphoneID: String?, computerSound: Bool, hiddenWindow: CGWindowID) throws {
         self.file = file
         self.displayID = displayID
+        self.size = size
         self.microphoneID = microphoneID
         self.computerSound = computerSound
         self.hiddenWindow = hiddenWindow
 
         writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
         writer.movieFragmentInterval = CMTime(value: 2, timescale: 1)
-        let h265 = Self.videoSettings(.hevc)
-        let settings = writer.canApply(outputSettings: h265, forMediaType: .video) ? h265 : Self.videoSettings(.h264)
+        let h265 = Self.videoSettings(.hevc, size)
+        let settings = writer.canApply(outputSettings: h265, forMediaType: .video) ? h265 : Self.videoSettings(.h264, size)
         videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         videoInput.expectsMediaDataInRealTime = true
         pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: nil)
@@ -75,9 +77,9 @@ final class LessonRecorder: NSObject, @unchecked Sendable {
     }
 
     // The quality is on the generous side, so that small text stays sharp.
-    private static func videoSettings(_ codec: AVVideoCodecType) -> [String: Any] {
+    private static func videoSettings(_ codec: AVVideoCodecType, _ size: Resolution) -> [String: Any] {
         [
-            AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCodecKey: codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
             // MacBook screens are taller than 16:9. The whole screen is kept, with black at the sides.
             AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
             AVVideoColorPropertiesKey: [
@@ -189,7 +191,7 @@ final class LessonRecorder: NSObject, @unchecked Sendable {
         }
         let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { $0.windowID == hiddenWindow })
         let config = SCStreamConfiguration()
-        let scale = min(Double(Self.width) / Double(display.width), Double(Self.height) / Double(display.height))
+        let scale = min(Double(size.width) / Double(display.width), Double(size.height) / Double(display.height))
         config.width = Int((Double(display.width) * scale / 2).rounded()) * 2
         config.height = Int((Double(display.height) * scale / 2).rounded()) * 2
         config.scalesToFit = true

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -20,7 +21,9 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _conversion;
     private CancellationTokenSource? _download;
     private Updater? _update;
+    private readonly ScreenFrame _frame = new();
     private readonly bool _justUpdated;
+    private bool _refreshing;
     private bool _busy;
     private bool _closeWhenIdle;
     private readonly DispatcherTimer _confirmation = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -35,8 +38,9 @@ public partial class MainWindow : Window
         _confirmation.Tick += (_, _) => ShowNamePart(SavedName);
         Loaded += async (_, _) =>
         {
+            _frame.Owner = this;
             RefreshDevices();
-            _ = Encoder.FindBestAsync();
+            _ = OfferLargeResolutionsAsync();
             _ = LookForUpdateAsync();
             await RepairInterruptedAsync();
         };
@@ -46,6 +50,7 @@ public partial class MainWindow : Window
             if (IsLoaded)
                 RefreshDevices();
         };
+        Deactivated += (_, _) => RefreshFrame();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -79,12 +84,13 @@ public partial class MainWindow : Window
 
     private void RefreshDevices()
     {
+        _refreshing = true;
         var displays = Display.All();
         string? display = (DisplayList.SelectedItem as Display)?.DeviceName;
         DisplayList.ItemsSource = displays;
         DisplayList.SelectedItem = displays.FirstOrDefault(d => d.DeviceName == display)
                                    ?? displays.FirstOrDefault(d => d.IsMain) ?? displays.FirstOrDefault();
-        DisplayPanel.Visibility = displays.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        DisplayPanel.Visibility = displays.Count > 1 || ShowsFrameAlways ? Visibility.Visible : Visibility.Collapsed;
 
         var microphones = Microphone.All();
         string? microphone = (MicrophoneList.SelectedItem as Microphone)?.Id;
@@ -95,6 +101,53 @@ public partial class MainWindow : Window
         MicrophoneSwitch.IsEnabled = any;
         MicrophoneList.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         NoMicrophone.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        _refreshing = false;
+        RefreshResolutions();
+        RefreshFrame();
+    }
+
+    private void RefreshResolutions()
+    {
+        _refreshing = true;
+        var resolutions = Resolution.For(DisplayList.SelectedItem as Display);
+        ResolutionList.ItemsSource = resolutions;
+        int preferred = Resolution.Preferred;
+        ResolutionList.SelectedItem = resolutions.FirstOrDefault(r => r.Height == preferred)
+                                      ?? resolutions.First(r => r.Height == Resolution.Usual);
+        _refreshing = false;
+    }
+
+    /// <summary>The largest sizes need the graphics card, and it takes a moment to find out what it can do.</summary>
+    private async Task OfferLargeResolutionsAsync()
+    {
+        await Encoder.FindBestAsync();
+        RefreshResolutions();
+    }
+
+    private void PickResolution(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshing && ResolutionList.SelectedItem is Resolution resolution)
+            Resolution.Preferred = resolution.Height;
+    }
+
+    private void PickDisplay(object sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshing)
+            return;
+        RefreshResolutions();
+        RefreshFrame();
+    }
+
+    // The test has only one screen.
+    private static bool ShowsFrameAlways => Environment.GetEnvironmentVariable("LECTSAVE_SHOW_FRAME") == "1";
+
+    /// <summary>The frame shows while the user is choosing: with this window in front and more than one screen.</summary>
+    private void RefreshFrame()
+    {
+        if (IsActive && !_busy && DisplayPanel.Visibility == Visibility.Visible && DisplayList.SelectedItem is Display display)
+            _frame.ShowAround(display);
+        else
+            _frame.Hide();
     }
 
     private async void StartRecording(object sender, RoutedEventArgs e)
@@ -117,7 +170,8 @@ public partial class MainWindow : Window
         // Out of the way before the first picture is taken.
         WindowState = WindowState.Minimized;
         var folder = RecordingFolder.Create(videos);
-        var recorder = new LessonRecorder(folder, display, microphone?.Id, SystemSoundSwitch.IsChecked == true);
+        int height = (ResolutionList.SelectedItem as Resolution)?.Height ?? Resolution.Usual;
+        var recorder = new LessonRecorder(folder, display, height, microphone?.Id, SystemSoundSwitch.IsChecked == true);
         Native.KeepAwake(true);
         try
         {
@@ -416,6 +470,7 @@ public partial class MainWindow : Window
         BusyText.Text = message;
         BusyProgress.IsIndeterminate = true;
         CancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
+        RefreshFrame();
     }
 
     private void SetIdle()
@@ -423,6 +478,7 @@ public partial class MainWindow : Window
         _busy = false;
         Choices.IsEnabled = StartButton.IsEnabled = ConvertButton.IsEnabled = LanguageButton.IsEnabled = UpdateButton.IsEnabled = true;
         BusyPanel.Visibility = Visibility.Collapsed;
+        RefreshFrame();
         if (_closeWhenIdle)
             Close();
     }

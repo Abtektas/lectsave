@@ -7,7 +7,7 @@
 
 A small screen recorder for teachers, for Windows 10/11 and for Macs with Apple silicon (macOS 14 or later). The interface is in English and Turkish: it follows the language of the computer, and a button at the bottom of the window changes it.
 
-- Records one screen as 1920x1080, 60 fps MP4 with the microphone, the computer's sound, or both.
+- Records one screen as 60 fps MP4, in 1080p or another resolution you choose, with the microphone, the computer's sound, or both.
 - Uses H.265 when the computer can encode it in hardware, otherwise H.264.
 - Shows a laser pointer that follows the mouse. The button, F9 (Windows) or Control-Option-L (Mac) turns it on and off.
 - Lets you name the video when the recording ends.
@@ -48,6 +48,7 @@ The automatic tests run on GitHub's virtual machines. These things have not been
 - recording with a graphics card on Windows, which includes live H.265
 - a MacBook's own screen, and the permission steps of the first start on a Mac
 - more than one screen
+- resolutions above 1080p
 - macOS 14 (macOS 15 and 26 are tested)
 
 ## Using it
@@ -57,7 +58,7 @@ The automatic tests run on GitHub's virtual machines. These things have not been
 | Explaining slides or a document | Turn on the microphone and, if you like, the laser pointer. The small control strip stays out of the video. |
 | Playing a video or sound in the lesson | Also turn on "Computer sound". Use headphones, or the microphone records the speakers a second time. |
 | Taking a break | Press "Pause" and later "Resume". The break is left out of the video. |
-| More than one screen | Choose the screen before you start. Only that one is recorded. |
+| More than one screen | Choose the screen before you start. A red frame shows which one is chosen, and disappears when the recording starts. Only that screen is recorded. |
 | Recording an online class | Ask the participants first. Their voices are part of the computer's sound. |
 | Students cannot open the video | It is probably H.265. "Convert video" makes an H.264 copy, which is larger but plays almost everywhere. |
 | The computer or the program stopped during a lesson | Open the program again. It repairs the recording, but the last seconds can be missing. |
@@ -65,6 +66,7 @@ The automatic tests run on GitHub's virtual machines. These things have not been
 Good to know:
 
 - Everything on the chosen screen is recorded, also notifications and private messages. Turn on Do Not Disturb and close what students should not see.
+- 1080p is right for most lessons. 720p makes smaller files. 1440p and 2160p (4K) make text sharper but files larger. They are offered only when the chosen screen is that large and, on Windows, when the graphics card can help.
 - The strip warns when the microphone is silent for a few seconds. Check it before you go on.
 - A MacBook screen is taller than 16:9. The whole screen is recorded, with narrow black bars at the sides. If small text is hard to read, choose "Larger Text" in System Settings > Displays before recording.
 

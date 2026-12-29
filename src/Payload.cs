@@ -30,6 +30,9 @@ internal static class Payload
     /// <summary>The language the user picked.</summary>
     public static string LanguagePath { get; } = Path.Combine(Folder, "language.txt");
 
+    /// <summary>The size of the video the user picked.</summary>
+    public static string ResolutionPath { get; } = Path.Combine(Folder, "resolution.txt");
+
     public static void Install()
     {
         AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>

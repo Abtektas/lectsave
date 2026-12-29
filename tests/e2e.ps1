@@ -30,6 +30,14 @@ function Screenshot($name) {
     $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
     $bitmap.Save((Join-Path $Out $name)); $g.Dispose(); $bitmap.Dispose()
 }
+# Whether the frame around the chosen screen is there: red at the left edge, halfway down.
+function Test-Frame {
+    $bitmap = New-Object Drawing.Bitmap 1, 1
+    $g = [Drawing.Graphics]::FromImage($bitmap)
+    $g.CopyFromScreen(3, 500, 0, 0, $bitmap.Size)
+    $c = $bitmap.GetPixel(0, 0); $g.Dispose(); $bitmap.Dispose()
+    $c.R -gt 150 -and $c.G -lt 90 -and $c.B -lt 90
+}
 function Find-Element($id, $seconds = 30) {
     $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty), $id
     $mine = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $app.Id
@@ -94,6 +102,7 @@ if ($Part -contains 'Update') {
     }
     Offer 'wrong.txt' 'Lectsave.exe'
 }
+$env:LECTSAVE_SHOW_FRAME = '1' # it needs two screens otherwise
 $app = Start-Process $Exe -PassThru
 $start = Find-Element 'StartButton' 60
 Start-Sleep 1
@@ -104,8 +113,10 @@ function Stop-Lesson { Press 'StopButton'; $null = Find-Element 'PlayButton' 120
 
 if ($Part -contains 'Record') {
 [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 700, 300
+Check 'Chosen screen has a frame' (Test-Frame) 'before the recording'
 Start-Lesson
 Start-Sleep 5
+Check 'Frame is gone while recording' (-not (Test-Frame)) 'after 5 s'
 Press 'LaserButton'
 Start-Sleep 2
 Screenshot 'ui-recording.png'
@@ -210,6 +221,11 @@ Convert-Last $codec
 
 # --- An interrupted lesson must survive ---
 if ($Part -contains 'Interrupt') {
+# The choice has to survive a restart. The first entry of the list is 720p.
+(Find-Element 'ResolutionList').SetFocus()
+[Windows.Forms.SendKeys]::SendWait('{HOME}')
+Start-Sleep 1
+Screenshot 'ui-resolution.png'
 $null = $app.CloseMainWindow(); $null = $app.WaitForExit(10000)
 $env:LECTSAVE_SHOW_STRIP = '1'
 $app = Start-Process $Exe -PassThru
@@ -232,6 +248,8 @@ $app = Start-Process $Exe -PassThru
 $null = Find-Element 'PlayButton' 60
 $repaired = Probe (Get-Videos)[-1].FullName
 $length = [double]::Parse($repaired.format.duration, [Globalization.CultureInfo]::InvariantCulture)
+$picture = $repaired.streams | Where-Object codec_type -eq 'video'
+Check 'Chosen resolution is used' ("$($picture.width)x$($picture.height)" -eq '1280x720') "$($picture.width)x$($picture.height)"
 Check 'Interrupted lesson is repaired' ((Get-Videos).Count -eq $count + 1 -and $length -gt 10) ('{0:0.0} s' -f $length)
 }
 

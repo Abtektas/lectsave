@@ -16,7 +16,7 @@
     <AssemblyName>Lectsave</AssemblyName>
     <AssemblyTitle>Lectsave</AssemblyTitle>
     <Product>Lectsave</Product>
-    <Version Condition="'$(Version)' == ''">1.4.1</Version>
+    <Version Condition="'$(Version)' == ''">1.5.0</Version>
     <!-- Where updates come from and whose signature they need. The update test sets its own. -->
     <Releases Condition="'$(Releases)' == ''">https://github.com/Abtektas/lectsave/releases</Releases>
     <UpdateCertificate Condition="'$(UpdateCertificate)' == ''">..\build\update.cer</UpdateCertificate>

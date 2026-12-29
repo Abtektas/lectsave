@@ -73,10 +73,10 @@ enum Videos {
     }
 
     /// Returns nil when the file is not a playable video.
-    static func isH265(_ video: URL) async -> Bool? {
+    static func inspect(_ video: URL) async -> (isH265: Bool, height: Int)? {
         guard let track = try? await AVURLAsset(url: video).loadTracks(withMediaType: .video).first,
               let format = try? await track.load(.formatDescriptions).first else { return nil }
-        return format.mediaSubType == .hevc
+        return (format.mediaSubType == .hevc, Int(format.dimensions.height))
     }
 }
 

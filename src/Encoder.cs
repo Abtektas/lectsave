@@ -24,6 +24,9 @@ internal static class Encoder
 
     private static Task<string>? _best;
 
+    /// <summary>Whether the graphics card helps. False until "FindBestAsync" has the answer.</summary>
+    public static bool IsHardware => _best is { IsCompleted: true } && _best.Result != Software;
+
     /// <summary>Encodes a short test picture with each candidate. Runs once, while the user looks at the window.</summary>
     public static Task<string> FindBestAsync() => _best ??= Task.Run(async () =>
     {
